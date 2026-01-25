@@ -1,16 +1,21 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import path from "path";
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
-  base: "/", // <--- CAMBIA ESTO (o simplemente borra la línea completa)
-  server: {
-    watch: {
-      usePolling: true,
+  // Ya NO necesitas definir 'root' si index.html está aquí mismo
+  resolve: {
+    alias: {
+      // Si moviste 'src' a la raíz:
+      "@": path.resolve(__dirname, "./src"),
+
+      // AGREGA ESTA LÍNEA (Esto soluciona el error rojo):
+      "@shared": path.resolve(__dirname, "./shared"),
     },
-    host: true, // needed for the Docker Container port mapping to work
-    strictPort: true,
-    port: 5173,
-  }
-})
+  },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+  },
+});

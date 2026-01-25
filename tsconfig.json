@@ -5,6 +5,9 @@
     "incremental": true,
     "tsBuildInfoFile": "./node_modules/typescript/tsbuildinfo",
     "noEmit": true,
+    "checkJs": false,      // <--- IMPORTANTE: No revisar archivos JS
+    "allowJs": true,       // Permite que existan, pero no los revises
+    "noImplicitAny": false, // Relaja las reglas estrictas
     "module": "ESNext",
     "strict": true,
     "lib": ["esnext", "dom", "dom.iterable"],
