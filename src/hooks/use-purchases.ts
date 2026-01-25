@@ -1,13 +1,41 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type InsertPurchase } from "@shared/routes-client";
+import api from "@/lib/axiosConfig";
+import { Product } from "./use-products";
+
+export interface Purchase {
+  id: number;
+  supplierName: string;
+  totalAmount: number;
+  date: string;
+  items?: PurchaseItem[];
+}
+
+export interface PurchaseItem {
+  id: number;
+  purchaseId: number;
+  productId: number;
+  quantity: number;
+  unitPrice: number;
+  product?: Product;
+}
+
+// CORREGIDO: Adaptado a lo que tu formulario 'Purchases.tsx' envía
+export interface InsertPurchase {
+  supplier: string;      // Tu form envía 'supplier', no 'supplierName'
+  totalCost: number;     // Tu form envía 'totalCost'
+  items: {
+    productId: number;
+    quantity: number;
+    cost: number;        // Tu form envía 'cost', no 'unitPrice'
+  }[];
+}
 
 export function usePurchases() {
   return useQuery({
-    queryKey: [api.purchases.list.path],
+    queryKey: ["/api/purchases"],
     queryFn: async () => {
-      const res = await fetch(api.purchases.list.path, { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to fetch purchases");
-      return api.purchases.list.responses[200].parse(await res.json());
+      const res = await api.get<Purchase[]>("/purchases");
+      return res.data;
     },
   });
 }
@@ -16,15 +44,23 @@ export function useCreatePurchase() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: InsertPurchase) => {
-      const res = await fetch(api.purchases.create.path, {
-        method: api.purchases.create.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to create purchase");
-      return api.purchases.create.responses[201].parse(await res.json());
+      // Pequeña transformación antes de enviar para que el Backend (NestJS) entienda
+      const backendPayload = {
+        supplierName: data.supplier,
+        totalAmount: data.totalCost,
+        items: data.items.map(item => ({
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPrice: item.cost
+        }))
+      };
+      
+      const res = await api.post<Purchase>("/purchases", backendPayload);
+      return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.purchases.list.path] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+    },
   });
 }

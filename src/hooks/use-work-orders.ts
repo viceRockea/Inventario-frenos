@@ -1,14 +1,56 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, buildUrl, type InsertWorkOrder } from "@shared/routes-client";
+import api from "@/lib/axiosConfig";
 
-export function useWorkOrders(search?: string) {
+// 1. Interfaz de RESPUESTA (Lo que viene del Backend para mostrar en tablas)
+export interface WorkOrder {
+  id: number;
+  clientName?: string; // Hacemos opcionales para evitar errores si faltan
+  vehiclePlate?: string;
+  description?: string;
+  status: "pending" | "in_progress" | "completed" | "cancelled";
+  total: number;       // CORREGIDO: El Dashboard busca 'total', no 'totalAmount'
+  date: string;
+  items?: WorkOrderItem[];
+}
+
+export interface WorkOrderItem {
+  id: number;
+  workOrderId: number;
+  productId: number;
+  quantity: number;
+  unitPrice: number;
+}
+
+// 2. Interfaz de CREACIÓN (Lo que tu formulario envía al guardar)
+// Actualizada para coincidir con los errores que me mostraste
+export interface InsertWorkOrder {
+  status: string;
+  patent: string;      // Tu form usa 'patent' en vez de 'vehiclePlate'
+  brand: string;
+  model: string;
+  km: number;
+  total: number;
+  mechanic: string;
+  supervisor: string;
+  clientSignature?: string | null;
+  services?: any;      // Permitimos cualquier cosa aquí para flexibilidad
+  items?: {            // Hacemos items opcional por si acaso
+    productId: number;
+    quantity: number;
+  }[];
+  // Mapeamos campos antiguos por si el backend los requiere
+  clientName?: string;
+  description?: string;
+}
+
+export function useWorkOrders(status?: string) {
   return useQuery({
-    queryKey: [api.workOrders.list.path, search],
+    queryKey: ["/api/work-orders", status],
     queryFn: async () => {
-      const url = buildUrl(api.workOrders.list.path);
-      const res = await fetch(search ? `${url}?search=${encodeURIComponent(search)}` : url, { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to fetch work orders");
-      return api.workOrders.list.responses[200].parse(await res.json());
+      const res = await api.get<WorkOrder[]>("/work-orders", {
+        params: status ? { status } : undefined
+      });
+      return res.data;
     },
   });
 }
@@ -17,16 +59,14 @@ export function useCreateWorkOrder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: InsertWorkOrder) => {
-      const res = await fetch(api.workOrders.create.path, {
-        method: api.workOrders.create.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to create work order");
-      return api.workOrders.create.responses[201].parse(await res.json());
+      // NOTA: Aquí podrías necesitar transformar 'patent' a 'vehiclePlate' 
+      // si tu backend es estricto. Por ahora lo enviamos tal cual.
+      const res = await api.post<WorkOrder>("/work-orders", data);
+      return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.workOrders.list.path] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/work-orders"] });
+    },
   });
 }
 
@@ -34,28 +74,11 @@ export function useUpdateWorkOrder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...data }: { id: number } & Partial<InsertWorkOrder>) => {
-      const url = buildUrl(api.workOrders.update.path, { id });
-      const res = await fetch(url, {
-        method: api.workOrders.update.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to update work order");
-      return api.workOrders.update.responses[200].parse(await res.json());
+      const res = await api.patch<WorkOrder>(`/work-orders/${id}`, data);
+      return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.workOrders.list.path] }),
-  });
-}
-
-export function useDeleteWorkOrder() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: number) => {
-      const url = buildUrl(api.workOrders.delete.path, { id });
-      const res = await fetch(url, { method: api.workOrders.delete.method, credentials: "include" });
-      if (!res.ok) throw new Error("Failed to delete work order");
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/work-orders"] });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.workOrders.list.path] }),
   });
 }

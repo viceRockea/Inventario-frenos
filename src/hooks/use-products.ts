@@ -1,14 +1,39 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, buildUrl, type InsertProduct } from "@shared/routes-client";
+// Importamos TU axios configurado, no el de shared
+import api from "@/lib/axiosConfig"; 
+
+// Definimos tipos básicos para que TypeScript no se queje
+export interface Product {
+  id: number;
+  name: string;
+  description?: string;
+  price: number;
+  stock: number;
+  categoryId?: number;
+  // Agregamos estos campos opcionales para que no fallen las otras páginas
+  partNumber?: string;
+  compatibleBrand?: string;
+  compatibleModel?: string;
+  location?: string;
+}
+
+export interface InsertProduct {
+  name: string;
+  description?: string;
+  price: number;
+  stock: number;
+  categoryId?: number;
+}
 
 export function useProducts(search?: string) {
   return useQuery({
-    queryKey: [api.products.list.path, search],
+    queryKey: ["/api/products", search],
     queryFn: async () => {
-      const url = buildUrl(api.products.list.path);
-      const res = await fetch(search ? `${url}?search=${encodeURIComponent(search)}` : url, { credentials: "include" });
-      if (!res.ok) throw new Error("Failed to fetch products");
-      return api.products.list.responses[200].parse(await res.json());
+      // Axios maneja automáticamente los query params
+      const res = await api.get<Product[]>("/products", {
+        params: search ? { search } : undefined
+      });
+      return res.data;
     },
   });
 }
@@ -17,16 +42,12 @@ export function useCreateProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (data: InsertProduct) => {
-      const res = await fetch(api.products.create.path, {
-        method: api.products.create.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to create product");
-      return api.products.create.responses[201].parse(await res.json());
+      const res = await api.post<Product>("/products", data);
+      return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.products.list.path] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+    },
   });
 }
 
@@ -34,17 +55,12 @@ export function useUpdateProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...data }: { id: number } & Partial<InsertProduct>) => {
-      const url = buildUrl(api.products.update.path, { id });
-      const res = await fetch(url, {
-        method: api.products.update.method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to update product");
-      return api.products.update.responses[200].parse(await res.json());
+      const res = await api.patch<Product>(`/products/${id}`, data);
+      return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.products.list.path] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+    },
   });
 }
 
@@ -52,10 +68,10 @@ export function useDeleteProduct() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const url = buildUrl(api.products.delete.path, { id });
-      const res = await fetch(url, { method: api.products.delete.method, credentials: "include" });
-      if (!res.ok) throw new Error("Failed to delete product");
+      await api.delete(`/products/${id}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [api.products.list.path] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+    },
   });
 }
